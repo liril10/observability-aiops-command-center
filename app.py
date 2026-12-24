@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 from datetime import datetime
 
 # =====================================================
@@ -11,36 +12,164 @@ from datetime import datetime
 st.set_page_config(
     page_title="AIOps Command Center",
     page_icon="🖥️",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
 # =====================================================
-# DESIGN
+# DESIGN SYSTEM — AIOPS COMMAND CENTER 2.0
 # =====================================================
 
 st.markdown("""
 <style>
 .stApp {
-    background-color: #0b1220;
-    color: #e5e7eb;
+    background: linear-gradient(135deg, #080e1c 0%, #101a2d 55%, #0b1425 100%);
+    color: #e8eef8;
+    font-family: 'Inter', sans-serif;
 }
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1500px;
+}
+
+h1 {
+    color: #f8fafc !important;
+    font-size: 2.1rem !important;
+    font-weight: 750 !important;
+    letter-spacing: -1px;
+}
+
+h2, h3 {
+    color: #e2eaf7 !important;
+    font-weight: 650 !important;
+}
+
+[data-testid="stCaptionContainer"] {
+    color: #8da4c4 !important;
+}
+
 [data-testid="stMetric"] {
-    background: #17243a;
-    border: 1px solid #263b59;
-    padding: 18px;
+    background: linear-gradient(145deg, #172842, #101d32);
+    border: 1px solid #263e5d;
+    border-radius: 16px;
+    padding: 20px 18px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    transition: all 0.2s ease;
+}
+
+[data-testid="stMetric"]:hover {
+    border-color: #38bdf8;
+    transform: translateY(-2px);
+}
+
+[data-testid="stMetricLabel"] {
+    color: #9bb0cc !important;
+    font-size: 0.85rem !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #f8fafc !important;
+    font-size: 1.8rem !important;
+    font-weight: 750 !important;
+}
+
+section[data-testid="stSidebar"] {
+    background: #0a1323;
+    border-right: 1px solid #20334e;
+}
+
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2 {
+    color: #f1f5f9 !important;
+}
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(90deg, #087ea4, #2563eb);
+    color: white;
+    border: 1px solid #38bdf8;
+    border-radius: 10px;
+    padding: 0.55rem 1rem;
+    font-weight: 600;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    background: #0e7490;
+    border-color: #7dd3fc;
+    color: white;
+}
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #263e5d;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.stTextInput input,
+.stTextArea textarea,
+.stSelectbox div[data-baseweb="select"] {
+    background-color: #13233a !important;
+    border-radius: 9px !important;
+}
+
+hr {
+    border-color: #263e5d !important;
+}
+
+.stAlert {
     border-radius: 12px;
 }
-h1, h2, h3 {
-    color: #eaf2ff;
+
+[data-testid="stPlotlyChart"] {
+    background: #111e32;
+    border: 1px solid #223955;
+    border-radius: 14px;
+    padding: 10px;
+}
+
+@media (max-width: 768px) {
+    .block-container {
+        padding: 1rem 0.8rem 2rem 0.8rem;
+    }
+    h1 {
+        font-size: 1.55rem !important;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.35rem !important;
+    }
 }
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🖥️ IT Operations | AIOps Command Center")
-st.caption("OBSERVABILITY • INCIDENT INTELLIGENCE • SERVICE GOVERNANCE")
+# =====================================================
+# GLOBAL HEADER
+# =====================================================
+
+st.markdown("""
+<div style="
+background:linear-gradient(110deg,#142a45,#102039);
+border:1px solid #294767;
+border-radius:18px;
+padding:24px 28px;
+margin-bottom:20px;
+">
+<div style="font-size:12px;color:#38bdf8;letter-spacing:3px;font-weight:700;">
+ENTERPRISE OBSERVABILITY • INTELLIGENT OPERATIONS
+</div>
+<div style="font-size:30px;font-weight:800;color:#f8fafc;margin-top:8px;">
+🖥️ AIOps Command Center
+</div>
+<div style="font-size:14px;color:#a8bdd6;margin-top:6px;">
+Unified visibility | Incident intelligence | Service governance | Operational excellence
+</div>
+</div>
+""", unsafe_allow_html=True)
 
 st.warning(
-    "CONCEPTUAL PROTOTYPE — Synthetic demonstration data only. "
+    "PORTFOLIO DEMONSTRATION — Synthetic data only. "
     "No live enterprise systems are connected."
 )
 
@@ -115,6 +244,9 @@ if "incidents" not in st.session_state:
 if "audit_log" not in st.session_state:
     st.session_state.audit_log = []
 
+if "handover_details" not in st.session_state:
+    st.session_state.handover_details = None
+
 # =====================================================
 # SYNTHETIC DATA
 # =====================================================
@@ -163,7 +295,7 @@ services = pd.DataFrame({
 })
 
 # =====================================================
-# INCIDENT CALCULATIONS
+# CALCULATION FUNCTIONS
 # =====================================================
 
 def calculate_sla(row):
@@ -179,30 +311,85 @@ def calculate_sla(row):
     return "Within SLA"
 
 
-incidents = st.session_state.incidents.copy()
-incidents["SLA Status"] = incidents.apply(calculate_sla, axis=1)
+def get_current_incidents():
+    data = st.session_state.incidents.copy()
+    data["SLA Status"] = data.apply(calculate_sla, axis=1)
+    return data
+
+
+def style_chart(fig, height=350):
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="#111e32",
+        plot_bgcolor="#111e32",
+        font=dict(color="#dbeafe", family="Inter"),
+        height=height,
+        margin=dict(l=20, r=20, t=35, b=20),
+        legend=dict(
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#cbd5e1")
+        )
+    )
+    fig.update_xaxes(
+        gridcolor="#263b59",
+        zerolinecolor="#263b59"
+    )
+    fig.update_yaxes(
+        gridcolor="#263b59",
+        zerolinecolor="#263b59"
+    )
+    return fig
+
 
 # =====================================================
 # SIDEBAR NAVIGATION
 # =====================================================
 
-st.sidebar.title("Command Center")
+st.sidebar.markdown("""
+<div style="padding:10px 0 18px 0;">
+<div style="font-size:11px;color:#38bdf8;letter-spacing:2px;">
+OPERATIONS PLATFORM
+</div>
+<div style="font-size:23px;font-weight:800;color:white;">
+AIOps Center
+</div>
+<div style="font-size:11px;color:#829ab8;">
+PORTFOLIO EDITION 2.0
+</div>
+</div>
+""", unsafe_allow_html=True)
+
+views = [
+    "Executive Overview",
+    "Incident Intelligence",
+    "Batch & AutoSys SLAs",
+    "Service Health",
+    "Risk & Automation",
+    "Management Dashboard",
+    "Shift Handover",
+    "SLA Breach Analytics"
+]
 
 view = st.sidebar.radio(
-    "Select operational view",
-    [
-        "Executive Overview",
-        "Incident Intelligence",
-        "Batch & AutoSys SLAs",
-        "Service Health",
-        "Risk & Automation",
-        "Management Dashboard",
-        "Shift Handover",
-        "SLA Breach Analytics"
-    ]
+    "NAVIGATION",
+    views
 )
 
-st.sidebar.caption("Demo environment | Synthetic data")
+st.sidebar.divider()
+
+st.sidebar.markdown("""
+**PLATFORM STATUS**
+
+🟢 Demo environment active
+
+🔵 Synthetic data enabled
+
+⚪ Enterprise integrations planned
+""")
+
+st.sidebar.caption(
+    "Designed by Liril Sharma | IT Operations & Transformation"
+)
 
 # =====================================================
 # EXECUTIVE OVERVIEW
@@ -211,45 +398,69 @@ st.sidebar.caption("Demo environment | Synthetic data")
 if view == "Executive Overview":
 
     st.header("Executive Overview")
-    st.caption("Illustrative operational performance snapshot")
+    st.caption("Unified operational performance and service visibility")
 
-    current = st.session_state.incidents.copy()
-    current["SLA Status"] = current.apply(calculate_sla, axis=1)
-
+    current = get_current_incidents()
     active = current[current["Status"] != "Resolved"]
 
     open_count = len(active)
     breached_count = len(
         active[active["SLA Status"] == "Breached"]
     )
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric("Service Availability", "99.92%", "+0.12%")
-    c2.metric("Open Incidents", open_count)
-    c3.metric("SLA Breaches", breached_count)
-    c4.metric("Batch SLA Compliance", "83.3%", "+4.2%")
-
-    st.subheader("Weekly Incident Volume")
-
-    fig = px.bar(
-        incidents_weekly,
-        x="Day",
-        y=["P1", "P2", "P3"],
-        barmode="stack",
-        color_discrete_sequence=[
-            "#ef4444", "#f59e0b", "#38bdf8"
-        ]
+    at_risk_count = len(
+        active[active["SLA Status"] == "At Risk"]
     )
 
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="#0b1220",
-        plot_bgcolor="#0b1220",
-        legend_title="Severity"
-    )
+    k1, k2, k3, k4 = st.columns(4)
 
-    st.plotly_chart(fig, use_container_width=True)
+    k1.metric("Service Availability", "99.92%", "+0.12%")
+    k2.metric("Open Incidents", open_count)
+    k3.metric("SLA Breaches", breached_count)
+    k4.metric("SLA At Risk", at_risk_count)
+
+    st.divider()
+
+    left, right = st.columns([1.6, 1])
+
+    with left:
+        st.subheader("Weekly Incident Volume")
+
+        fig = px.bar(
+            incidents_weekly,
+            x="Day",
+            y=["P1", "P2", "P3"],
+            barmode="stack",
+            color_discrete_map={
+                "P1": "#ef4444",
+                "P2": "#f59e0b",
+                "P3": "#38bdf8"
+            }
+        )
+
+        fig = style_chart(fig)
+        st.plotly_chart(fig, use_container_width=True)
+
+    with right:
+        st.subheader("Incident Severity")
+
+        severity_data = active["Severity"].value_counts().reset_index()
+        severity_data.columns = ["Severity", "Count"]
+
+        fig = px.pie(
+            severity_data,
+            names="Severity",
+            values="Count",
+            hole=0.65,
+            color="Severity",
+            color_discrete_map={
+                "P1": "#ef4444",
+                "P2": "#f59e0b",
+                "P3": "#38bdf8"
+            }
+        )
+
+        fig = style_chart(fig, 350)
+        st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("Current Open Incidents")
 
@@ -259,16 +470,19 @@ if view == "Executive Overview":
         hide_index=True
     )
 
+    st.info(
+        "Executive insight: Monitor P1 incidents and breached SLAs "
+        "as the highest-priority operational risks."
+    )
+
 # =====================================================
 # INCIDENT INTELLIGENCE
 # =====================================================
 
 elif view == "Incident Intelligence":
 
-    st.header("Incident Analysis & Resolution Guidance")
-    st.caption(
-        "Incident triage, ownership, SLA monitoring and resolution tracking"
-    )
+    st.header("Incident Intelligence")
+    st.caption("Incident triage, lifecycle, ownership and SLA intelligence")
 
     current = st.session_state.incidents
     incident_ids = current["Incident ID"].tolist()
@@ -283,18 +497,18 @@ elif view == "Incident Intelligence":
     ][0]
 
     incident = current.loc[selected_index]
+    sla_status = calculate_sla(incident)
 
     st.subheader(
         f"{incident['Incident ID']} — {incident['Application']}"
     )
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3, c4 = st.columns(4)
 
     c1.metric("Severity", incident["Severity"])
     c2.metric("Incident Age", f"{incident['Age (hrs)']} hrs")
-    c3.metric("SLA", f"{incident['SLA (hrs)']} hrs")
-
-    sla_status = calculate_sla(incident)
+    c3.metric("SLA Target", f"{incident['SLA (hrs)']} hrs")
+    c4.metric("SLA Status", sla_status)
 
     if sla_status == "Breached":
         st.error("SLA BREACH — Escalation review required.")
@@ -307,10 +521,6 @@ elif view == "Incident Intelligence":
 
     st.subheader("Incident Description")
     st.info(incident["Description"])
-
-    # ---------------------------------------------
-    # INCIDENT LIFECYCLE AND OWNERSHIP
-    # ---------------------------------------------
 
     st.subheader("Incident Lifecycle & Ownership")
 
@@ -402,36 +612,30 @@ elif view == "Incident Intelligence":
             st.success("Incident updated successfully.")
             st.rerun()
 
-    # ---------------------------------------------
-    # SLA AND ESCALATION ENGINE
-    # ---------------------------------------------
+    st.divider()
 
     st.subheader("SLA & Escalation Assessment")
 
     if sla_status == "Breached":
         st.error(
-            "Escalation Level: HIGH — SLA breached. "
-            "Notify the service manager and review recovery actions."
+            "HIGH: SLA breached. Notify the service manager "
+            "and review recovery actions."
         )
     elif sla_status == "At Risk":
         st.warning(
-            "Escalation Level: MEDIUM — SLA approaching breach. "
-            "Review progress and confirm ownership."
+            "MEDIUM: SLA approaching breach. Review progress "
+            "and confirm ownership."
         )
     elif sla_status == "Resolved":
         st.success("No active SLA escalation required.")
     else:
-        st.info("Escalation Level: NORMAL — Continue monitoring.")
+        st.info("NORMAL: Continue monitoring.")
 
     if incident["Severity"] == "P1" and incident["Status"] != "Resolved":
         st.error(
             "P1 PRIORITY: Immediate technical review and "
             "stakeholder communication recommended."
         )
-
-    # ---------------------------------------------
-    # TROUBLESHOOTING GUIDANCE
-    # ---------------------------------------------
 
     st.subheader("Recommended Troubleshooting / Next Action")
 
@@ -479,16 +683,13 @@ elif view == "Incident Intelligence":
     for i, action in enumerate(actions, 1):
         st.write(f"{i}. {action}")
 
-    # ---------------------------------------------
-    # NEW FEATURE 1: INCIDENT AUDIT TRAIL
-    # ---------------------------------------------
-
     st.divider()
     st.subheader("Incident Audit Trail")
 
     audit = pd.DataFrame(st.session_state.audit_log)
 
     if not audit.empty:
+
         incident_audit = audit[
             audit["Incident ID"] == selected_id
         ].sort_values("Timestamp", ascending=False)
@@ -508,20 +709,13 @@ elif view == "Incident Intelligence":
             file_name="incident_audit_history.csv",
             mime="text/csv"
         )
-    else:
-        st.info(
-            "No audit events recorded yet. "
-            "Update an incident to generate its audit history."
-        )
 
-    # ---------------------------------------------
-    # INCIDENT REGISTER
-    # ---------------------------------------------
+    else:
+        st.info("No audit events recorded yet.")
 
     st.subheader("Incident Register")
 
-    updated = st.session_state.incidents.copy()
-    updated["SLA Status"] = updated.apply(calculate_sla, axis=1)
+    updated = get_current_incidents()
 
     st.dataframe(
         updated,
@@ -574,15 +768,10 @@ elif view == "Batch & AutoSys SLAs":
         color_discrete_sequence=["#38bdf8", "#f59e0b"]
     )
 
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="#0b1220",
-        plot_bgcolor="#0b1220"
-    )
-
+    fig = style_chart(fig)
     st.plotly_chart(fig, use_container_width=True)
 
-    st.subheader("AI-Assisted Job Recommendations")
+    st.subheader("Rule-Based Job Recommendations")
 
     recommendations = {
         "RISK_CALC": (
@@ -682,13 +871,32 @@ elif view == "Risk & Automation":
 
     st.subheader("AIOps Improvement Roadmap")
 
-    st.markdown("""
-    1. **Detect:** Centralize service, incident and batch alerts.
-    2. **Analyze:** Identify recurring patterns and likely root causes.
-    3. **Prioritize:** Use business impact and SLA risk.
-    4. **Resolve:** Recommend actions and automate repeatable tasks.
-    5. **Improve:** Track MTTR, SLA compliance and recurring incidents.
-    """)
+    roadmap = [
+        ("01", "DETECT", "Centralize service, incident and batch alerts."),
+        ("02", "ANALYZE", "Identify recurring patterns and likely root causes."),
+        ("03", "PRIORITIZE", "Use business impact and SLA risk."),
+        ("04", "RESOLVE", "Recommend actions and automate repeatable tasks."),
+        ("05", "IMPROVE", "Track MTTR, SLA compliance and recurring incidents.")
+    ]
+
+    for number, stage, description in roadmap:
+        st.markdown(
+            f"""
+            <div style="
+            background:#14243a;
+            border:1px solid #294767;
+            border-radius:12px;
+            padding:15px;
+            margin-bottom:10px;">
+            <span style="color:#38bdf8;font-weight:800;">{number}</span>
+            <span style="color:#f8fafc;font-weight:800;margin-left:12px;">
+            {stage}</span>
+            <div style="color:#a8bdd6;margin-top:6px;">
+            {description}</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
 # =====================================================
 # MANAGEMENT DASHBOARD
@@ -697,13 +905,9 @@ elif view == "Risk & Automation":
 elif view == "Management Dashboard":
 
     st.header("Management Command Dashboard")
-    st.caption(
-        "Operational ownership, team workload and SLA governance"
-    )
+    st.caption("Operational ownership, team workload and SLA governance")
 
-    current = st.session_state.incidents.copy()
-    current["SLA Status"] = current.apply(calculate_sla, axis=1)
-
+    current = get_current_incidents()
     active = current[current["Status"] != "Resolved"]
 
     open_count = len(active)
@@ -727,9 +931,7 @@ elif view == "Management Dashboard":
     st.subheader("Incident Status Distribution")
 
     status_data = (
-        current["Status"]
-        .value_counts()
-        .reset_index()
+        current["Status"].value_counts().reset_index()
     )
     status_data.columns = ["Status", "Count"]
 
@@ -737,17 +939,13 @@ elif view == "Management Dashboard":
         status_data,
         names="Status",
         values="Count",
-        hole=0.45,
+        hole=0.55,
         color_discrete_sequence=[
             "#38bdf8", "#f59e0b", "#ef4444", "#22c55e"
         ]
     )
 
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="#0b1220"
-    )
-
+    fig = style_chart(fig)
     st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("Team-wise Workload")
@@ -768,11 +966,7 @@ elif view == "Management Dashboard":
             color_continuous_scale="Blues"
         )
 
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#0b1220"
-        )
-
+        fig = style_chart(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     else:
@@ -794,13 +988,8 @@ elif view == "Management Dashboard":
         st.dataframe(
             attention[
                 [
-                    "Incident ID",
-                    "Application",
-                    "Severity",
-                    "Assigned Team",
-                    "Owner",
-                    "Status",
-                    "SLA Status"
+                    "Incident ID", "Application", "Severity",
+                    "Assigned Team", "Owner", "Status", "SLA Status"
                 ]
             ],
             use_container_width=True,
@@ -819,19 +1008,15 @@ elif view == "Management Dashboard":
     )
 
 # =====================================================
-# NEW FEATURE 2: SHIFT HANDOVER
+# SHIFT HANDOVER
 # =====================================================
 
 elif view == "Shift Handover":
 
     st.header("Shift Handover Report")
-    st.caption(
-        "Structured operational handover for incoming support teams"
-    )
+    st.caption("Structured operational handover for incoming support teams")
 
-    current = st.session_state.incidents.copy()
-    current["SLA Status"] = current.apply(calculate_sla, axis=1)
-
+    current = get_current_incidents()
     active = current[current["Status"] != "Resolved"].copy()
 
     p1_count = len(active[active["Severity"] == "P1"])
@@ -860,34 +1045,25 @@ elif view == "Shift Handover":
             ["Morning", "General", "Evening", "Night"]
         )
 
-        outgoing_lead = st.text_input(
-            "Outgoing Shift Lead"
-        )
-
-        incoming_lead = st.text_input(
-            "Incoming Shift Lead"
-        )
+        outgoing_lead = st.text_input("Outgoing Shift Lead")
+        incoming_lead = st.text_input("Incoming Shift Lead")
 
         handover_notes = st.text_area(
             "General Handover Notes",
             placeholder="Enter pending activities, dependencies, risks and updates..."
         )
 
-        handover_submitted = st.form_submit_button(
-            "Generate Handover"
-        )
+        handover_submitted = st.form_submit_button("Generate Handover")
 
     if handover_submitted:
 
-        st.session_state["handover_details"] = {
+        st.session_state.handover_details = {
             "Outgoing Shift": outgoing_shift,
             "Incoming Shift": incoming_shift,
             "Outgoing Lead": outgoing_lead,
             "Incoming Lead": incoming_lead,
             "Handover Notes": handover_notes,
-            "Generated At": datetime.now().strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
+            "Generated At": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
 
     st.divider()
@@ -896,17 +1072,10 @@ elif view == "Shift Handover":
     if not active.empty:
 
         handover_columns = [
-            "Incident ID",
-            "Application",
-            "Severity",
-            "Description",
-            "Assigned Team",
-            "Owner",
-            "Status",
-            "Age (hrs)",
-            "SLA (hrs)",
-            "SLA Status",
-            "Resolution Notes"
+            "Incident ID", "Application", "Severity",
+            "Description", "Assigned Team", "Owner",
+            "Status", "Age (hrs)", "SLA (hrs)",
+            "SLA Status", "Resolution Notes"
         ]
 
         st.dataframe(
@@ -915,11 +1084,9 @@ elif view == "Shift Handover":
             hide_index=True
         )
 
-        csv_data = active[handover_columns].to_csv(index=False)
-
         st.download_button(
             "Download Open Incident Handover CSV",
-            data=csv_data.encode("utf-8"),
+            data=active[handover_columns].to_csv(index=False).encode("utf-8"),
             file_name="shift_handover_incidents.csv",
             mime="text/csv"
         )
@@ -927,7 +1094,7 @@ elif view == "Shift Handover":
     else:
         st.success("No open incidents to hand over.")
 
-    if "handover_details" in st.session_state:
+    if st.session_state.handover_details:
 
         details = st.session_state.handover_details
 
@@ -975,20 +1142,15 @@ elif view == "Shift Handover":
         )
 
 # =====================================================
-# NEW FEATURE 3: SLA BREACH ANALYTICS
+# SLA BREACH ANALYTICS
 # =====================================================
 
 elif view == "SLA Breach Analytics":
 
     st.header("SLA Breach Analytics")
-    st.caption(
-        "Analyze incident SLA performance across applications, "
-        "severity levels and support teams"
-    )
+    st.caption("Analyze SLA performance across applications and severity")
 
-    current = st.session_state.incidents.copy()
-    current["SLA Status"] = current.apply(calculate_sla, axis=1)
-
+    current = get_current_incidents()
     active = current[current["Status"] != "Resolved"].copy()
 
     breached_data = active[
@@ -1015,9 +1177,7 @@ elif view == "SLA Breach Analytics":
     if not active.empty:
 
         sla_chart = (
-            active["SLA Status"]
-            .value_counts()
-            .reset_index()
+            active["SLA Status"].value_counts().reset_index()
         )
 
         sla_chart.columns = ["SLA Status", "Count"]
@@ -1026,7 +1186,7 @@ elif view == "SLA Breach Analytics":
             sla_chart,
             names="SLA Status",
             values="Count",
-            hole=0.45,
+            hole=0.55,
             color="SLA Status",
             color_discrete_map={
                 "Breached": "#ef4444",
@@ -1035,11 +1195,7 @@ elif view == "SLA Breach Analytics":
             }
         )
 
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#0b1220"
-        )
-
+        fig = style_chart(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("SLA Breaches by Application")
@@ -1060,11 +1216,7 @@ elif view == "SLA Breach Analytics":
             color_continuous_scale="Reds"
         )
 
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#0b1220"
-        )
-
+        fig = style_chart(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     else:
@@ -1092,12 +1244,11 @@ elif view == "SLA Breach Analytics":
             }
         )
 
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#0b1220"
-        )
-
+        fig = style_chart(fig)
         st.plotly_chart(fig, use_container_width=True)
+
+    else:
+        st.success("No severity-based breaches identified.")
 
     st.subheader("Detailed SLA Exception Register")
 
@@ -1110,14 +1261,9 @@ elif view == "SLA Breach Analytics":
         st.dataframe(
             exceptions[
                 [
-                    "Incident ID",
-                    "Application",
-                    "Severity",
-                    "Assigned Team",
-                    "Owner",
-                    "Age (hrs)",
-                    "SLA (hrs)",
-                    "SLA Status"
+                    "Incident ID", "Application", "Severity",
+                    "Assigned Team", "Owner", "Age (hrs)",
+                    "SLA (hrs)", "SLA Status"
                 ]
             ],
             use_container_width=True,
@@ -1140,7 +1286,15 @@ elif view == "SLA Breach Analytics":
 
 st.divider()
 
-st.caption(
-    "Designed by Liril Sharma | IT Operations & Transformation "
-    "Leadership | AIOps Portfolio Demonstration"
-)
+st.markdown("""
+<div style="
+text-align:center;
+padding:18px;
+color:#829ab8;
+font-size:12px;
+">
+Designed by Liril Sharma | IT Operations & Transformation Leadership
+<br>
+AIOps Portfolio Demonstration | Synthetic Data Environment
+</div>
+""", unsafe_allow_html=True)
