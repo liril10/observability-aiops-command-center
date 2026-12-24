@@ -112,6 +112,9 @@ if "incidents" not in st.session_state:
         }
     ])
 
+if "audit_log" not in st.session_state:
+    st.session_state.audit_log = []
+
 # =====================================================
 # SYNTHETIC DATA
 # =====================================================
@@ -166,10 +169,13 @@ services = pd.DataFrame({
 def calculate_sla(row):
     if row["Status"] == "Resolved":
         return "Resolved"
+
     if row["Age (hrs)"] >= row["SLA (hrs)"]:
         return "Breached"
+
     if row["Age (hrs)"] >= row["SLA (hrs)"] * 0.75:
         return "At Risk"
+
     return "Within SLA"
 
 
@@ -190,7 +196,9 @@ view = st.sidebar.radio(
         "Batch & AutoSys SLAs",
         "Service Health",
         "Risk & Automation",
-        "Management Dashboard"
+        "Management Dashboard",
+        "Shift Handover",
+        "SLA Breach Analytics"
     ]
 )
 
@@ -205,12 +213,14 @@ if view == "Executive Overview":
     st.header("Executive Overview")
     st.caption("Illustrative operational performance snapshot")
 
-    open_count = len(
-        incidents[incidents["Status"] != "Resolved"]
-    )
+    current = st.session_state.incidents.copy()
+    current["SLA Status"] = current.apply(calculate_sla, axis=1)
 
+    active = current[current["Status"] != "Resolved"]
+
+    open_count = len(active)
     breached_count = len(
-        incidents[incidents["SLA Status"] == "Breached"]
+        active[active["SLA Status"] == "Breached"]
     )
 
     c1, c2, c3, c4 = st.columns(4)
@@ -244,7 +254,7 @@ if view == "Executive Overview":
     st.subheader("Current Open Incidents")
 
     st.dataframe(
-        incidents[incidents["Status"] != "Resolved"],
+        active,
         use_container_width=True,
         hide_index=True
     )
@@ -261,7 +271,6 @@ elif view == "Incident Intelligence":
     )
 
     current = st.session_state.incidents
-
     incident_ids = current["Incident ID"].tolist()
 
     selected_id = st.selectbox(
@@ -300,19 +309,21 @@ elif view == "Incident Intelligence":
     st.info(incident["Description"])
 
     # ---------------------------------------------
-    # FEATURE 1: INTERACTIVE INCIDENT LIFECYCLE
+    # INCIDENT LIFECYCLE AND OWNERSHIP
     # ---------------------------------------------
 
     st.subheader("Incident Lifecycle & Ownership")
 
     with st.form("incident_update_form"):
 
+        status_options = [
+            "New", "Assigned", "In Progress", "Resolved"
+        ]
+
         new_status = st.selectbox(
             "Update incident status",
-            ["New", "Assigned", "In Progress", "Resolved"],
-            index=[
-                "New", "Assigned", "In Progress", "Resolved"
-            ].index(incident["Status"])
+            status_options,
+            index=status_options.index(incident["Status"])
         )
 
         teams = [
@@ -351,27 +362,48 @@ elif view == "Incident Intelligence":
 
         if submitted:
 
-            st.session_state.incidents.at[
-                selected_index, "Status"
-            ] = new_status
+            old_values = {
+                "Status": incident["Status"],
+                "Assigned Team": incident["Assigned Team"],
+                "Owner": incident["Owner"],
+                "Resolution Notes": incident["Resolution Notes"]
+            }
 
-            st.session_state.incidents.at[
-                selected_index, "Assigned Team"
-            ] = new_team
+            new_values = {
+                "Status": new_status,
+                "Assigned Team": new_team,
+                "Owner": new_owner,
+                "Resolution Notes": resolution_notes
+            }
 
-            st.session_state.incidents.at[
-                selected_index, "Owner"
-            ] = new_owner
+            changes = []
 
-            st.session_state.incidents.at[
-                selected_index, "Resolution Notes"
-            ] = resolution_notes
+            for field in old_values:
+                if old_values[field] != new_values[field]:
+                    changes.append(
+                        f"{field}: {old_values[field]} → {new_values[field]}"
+                    )
+
+            for field, value in new_values.items():
+                st.session_state.incidents.at[
+                    selected_index, field
+                ] = value
+
+            if changes:
+                st.session_state.audit_log.append({
+                    "Timestamp": datetime.now().strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                    "Incident ID": selected_id,
+                    "Updated By": "Demo User",
+                    "Changes": " | ".join(changes)
+                })
 
             st.success("Incident updated successfully.")
             st.rerun()
 
     # ---------------------------------------------
-    # FEATURE 2: SLA & ESCALATION ENGINE
+    # SLA AND ESCALATION ENGINE
     # ---------------------------------------------
 
     st.subheader("SLA & Escalation Assessment")
@@ -389,9 +421,7 @@ elif view == "Incident Intelligence":
     elif sla_status == "Resolved":
         st.success("No active SLA escalation required.")
     else:
-        st.info(
-            "Escalation Level: NORMAL — Continue monitoring."
-        )
+        st.info("Escalation Level: NORMAL — Continue monitoring.")
 
     if incident["Severity"] == "P1" and incident["Status"] != "Resolved":
         st.error(
@@ -450,10 +480,44 @@ elif view == "Incident Intelligence":
         st.write(f"{i}. {action}")
 
     # ---------------------------------------------
-    # INCIDENT REGISTER
+    # NEW FEATURE 1: INCIDENT AUDIT TRAIL
     # ---------------------------------------------
 
     st.divider()
+    st.subheader("Incident Audit Trail")
+
+    audit = pd.DataFrame(st.session_state.audit_log)
+
+    if not audit.empty:
+        incident_audit = audit[
+            audit["Incident ID"] == selected_id
+        ].sort_values("Timestamp", ascending=False)
+
+        if not incident_audit.empty:
+            st.dataframe(
+                incident_audit,
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.info("No updates recorded for this incident yet.")
+
+        st.download_button(
+            "Download Complete Audit History",
+            data=audit.to_csv(index=False).encode("utf-8"),
+            file_name="incident_audit_history.csv",
+            mime="text/csv"
+        )
+    else:
+        st.info(
+            "No audit events recorded yet. "
+            "Update an incident to generate its audit history."
+        )
+
+    # ---------------------------------------------
+    # INCIDENT REGISTER
+    # ---------------------------------------------
+
     st.subheader("Incident Register")
 
     updated = st.session_state.incidents.copy()
@@ -627,7 +691,7 @@ elif view == "Risk & Automation":
     """)
 
 # =====================================================
-# FEATURE 3: MANAGEMENT DASHBOARD
+# MANAGEMENT DASHBOARD
 # =====================================================
 
 elif view == "Management Dashboard":
@@ -638,10 +702,7 @@ elif view == "Management Dashboard":
     )
 
     current = st.session_state.incidents.copy()
-
-    current["SLA Status"] = current.apply(
-        calculate_sla, axis=1
-    )
+    current["SLA Status"] = current.apply(calculate_sla, axis=1)
 
     active = current[current["Status"] != "Resolved"]
 
@@ -670,7 +731,6 @@ elif view == "Management Dashboard":
         .value_counts()
         .reset_index()
     )
-
     status_data.columns = ["Status", "Count"]
 
     fig = px.pie(
@@ -713,10 +773,7 @@ elif view == "Management Dashboard":
             paper_bgcolor="#0b1220"
         )
 
-        st.plotly_chart(
-            fig,
-            use_container_width=True
-        )
+        st.plotly_chart(fig, use_container_width=True)
 
     else:
         st.success("No active incidents.")
@@ -755,15 +812,327 @@ elif view == "Management Dashboard":
 
     st.subheader("Complete Operational Register")
 
-    current["SLA Status"] = current.apply(
-        calculate_sla, axis=1
-    )
-
     st.dataframe(
         current,
         use_container_width=True,
         hide_index=True
     )
+
+# =====================================================
+# NEW FEATURE 2: SHIFT HANDOVER
+# =====================================================
+
+elif view == "Shift Handover":
+
+    st.header("Shift Handover Report")
+    st.caption(
+        "Structured operational handover for incoming support teams"
+    )
+
+    current = st.session_state.incidents.copy()
+    current["SLA Status"] = current.apply(calculate_sla, axis=1)
+
+    active = current[current["Status"] != "Resolved"].copy()
+
+    p1_count = len(active[active["Severity"] == "P1"])
+    p2_count = len(active[active["Severity"] == "P2"])
+    breached = len(active[active["SLA Status"] == "Breached"])
+    at_risk = len(active[active["SLA Status"] == "At Risk"])
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric("Open Incidents", len(active))
+    c2.metric("P1 Incidents", p1_count)
+    c3.metric("SLA Breaches", breached)
+    c4.metric("SLA At Risk", at_risk)
+
+    st.subheader("Handover Details")
+
+    with st.form("handover_form"):
+
+        outgoing_shift = st.selectbox(
+            "Outgoing Shift",
+            ["Morning", "General", "Evening", "Night"]
+        )
+
+        incoming_shift = st.selectbox(
+            "Incoming Shift",
+            ["Morning", "General", "Evening", "Night"]
+        )
+
+        outgoing_lead = st.text_input(
+            "Outgoing Shift Lead"
+        )
+
+        incoming_lead = st.text_input(
+            "Incoming Shift Lead"
+        )
+
+        handover_notes = st.text_area(
+            "General Handover Notes",
+            placeholder="Enter pending activities, dependencies, risks and updates..."
+        )
+
+        handover_submitted = st.form_submit_button(
+            "Generate Handover"
+        )
+
+    if handover_submitted:
+
+        st.session_state["handover_details"] = {
+            "Outgoing Shift": outgoing_shift,
+            "Incoming Shift": incoming_shift,
+            "Outgoing Lead": outgoing_lead,
+            "Incoming Lead": incoming_lead,
+            "Handover Notes": handover_notes,
+            "Generated At": datetime.now().strftime(
+                "%Y-%m-%d %H:%M:%S"
+            )
+        }
+
+    st.divider()
+    st.subheader("Open Incident Handover Register")
+
+    if not active.empty:
+
+        handover_columns = [
+            "Incident ID",
+            "Application",
+            "Severity",
+            "Description",
+            "Assigned Team",
+            "Owner",
+            "Status",
+            "Age (hrs)",
+            "SLA (hrs)",
+            "SLA Status",
+            "Resolution Notes"
+        ]
+
+        st.dataframe(
+            active[handover_columns],
+            use_container_width=True,
+            hide_index=True
+        )
+
+        csv_data = active[handover_columns].to_csv(index=False)
+
+        st.download_button(
+            "Download Open Incident Handover CSV",
+            data=csv_data.encode("utf-8"),
+            file_name="shift_handover_incidents.csv",
+            mime="text/csv"
+        )
+
+    else:
+        st.success("No open incidents to hand over.")
+
+    if "handover_details" in st.session_state:
+
+        details = st.session_state.handover_details
+
+        st.subheader("Generated Handover Summary")
+
+        st.write(f"**Generated:** {details['Generated At']}")
+        st.write(
+            f"**Shift:** {details['Outgoing Shift']} → "
+            f"{details['Incoming Shift']}"
+        )
+        st.write(
+            f"**Shift Leads:** {details['Outgoing Lead']} → "
+            f"{details['Incoming Lead']}"
+        )
+
+        st.info(
+            details["Handover Notes"]
+            if details["Handover Notes"]
+            else "No additional handover notes provided."
+        )
+
+        summary_lines = [
+            "IT OPERATIONS - SHIFT HANDOVER",
+            f"Generated: {details['Generated At']}",
+            f"Outgoing Shift: {details['Outgoing Shift']}",
+            f"Incoming Shift: {details['Incoming Shift']}",
+            f"Outgoing Lead: {details['Outgoing Lead']}",
+            f"Incoming Lead: {details['Incoming Lead']}",
+            "",
+            f"Open Incidents: {len(active)}",
+            f"P1 Incidents: {p1_count}",
+            f"P2 Incidents: {p2_count}",
+            f"SLA Breaches: {breached}",
+            f"SLA At Risk: {at_risk}",
+            "",
+            "HANDOVER NOTES",
+            details["Handover Notes"]
+        ]
+
+        st.download_button(
+            "Download Handover Summary",
+            data="\n".join(summary_lines),
+            file_name="shift_handover_summary.txt",
+            mime="text/plain"
+        )
+
+# =====================================================
+# NEW FEATURE 3: SLA BREACH ANALYTICS
+# =====================================================
+
+elif view == "SLA Breach Analytics":
+
+    st.header("SLA Breach Analytics")
+    st.caption(
+        "Analyze incident SLA performance across applications, "
+        "severity levels and support teams"
+    )
+
+    current = st.session_state.incidents.copy()
+    current["SLA Status"] = current.apply(calculate_sla, axis=1)
+
+    active = current[current["Status"] != "Resolved"].copy()
+
+    breached_data = active[
+        active["SLA Status"] == "Breached"
+    ]
+
+    at_risk_data = active[
+        active["SLA Status"] == "At Risk"
+    ]
+
+    compliant_data = active[
+        active["SLA Status"] == "Within SLA"
+    ]
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric("Active Incidents", len(active))
+    c2.metric("SLA Breaches", len(breached_data))
+    c3.metric("SLA At Risk", len(at_risk_data))
+    c4.metric("Within SLA", len(compliant_data))
+
+    st.subheader("SLA Status Distribution")
+
+    if not active.empty:
+
+        sla_chart = (
+            active["SLA Status"]
+            .value_counts()
+            .reset_index()
+        )
+
+        sla_chart.columns = ["SLA Status", "Count"]
+
+        fig = px.pie(
+            sla_chart,
+            names="SLA Status",
+            values="Count",
+            hole=0.45,
+            color="SLA Status",
+            color_discrete_map={
+                "Breached": "#ef4444",
+                "At Risk": "#f59e0b",
+                "Within SLA": "#22c55e"
+            }
+        )
+
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#0b1220"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("SLA Breaches by Application")
+
+    if not breached_data.empty:
+
+        app_breaches = (
+            breached_data.groupby("Application")
+            .size()
+            .reset_index(name="Breaches")
+        )
+
+        fig = px.bar(
+            app_breaches,
+            x="Application",
+            y="Breaches",
+            color="Breaches",
+            color_continuous_scale="Reds"
+        )
+
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#0b1220"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    else:
+        st.success("No active SLA breaches.")
+
+    st.subheader("SLA Breaches by Severity")
+
+    if not breached_data.empty:
+
+        severity_breaches = (
+            breached_data.groupby("Severity")
+            .size()
+            .reset_index(name="Breaches")
+        )
+
+        fig = px.bar(
+            severity_breaches,
+            x="Severity",
+            y="Breaches",
+            color="Severity",
+            color_discrete_map={
+                "P1": "#ef4444",
+                "P2": "#f59e0b",
+                "P3": "#38bdf8"
+            }
+        )
+
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#0b1220"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Detailed SLA Exception Register")
+
+    exceptions = active[
+        active["SLA Status"].isin(["Breached", "At Risk"])
+    ]
+
+    if not exceptions.empty:
+
+        st.dataframe(
+            exceptions[
+                [
+                    "Incident ID",
+                    "Application",
+                    "Severity",
+                    "Assigned Team",
+                    "Owner",
+                    "Age (hrs)",
+                    "SLA (hrs)",
+                    "SLA Status"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.download_button(
+            "Download SLA Exception Report",
+            data=exceptions.to_csv(index=False).encode("utf-8"),
+            file_name="sla_exception_report.csv",
+            mime="text/csv"
+        )
+
+    else:
+        st.success("No SLA exceptions currently identified.")
 
 # =====================================================
 # FOOTER
