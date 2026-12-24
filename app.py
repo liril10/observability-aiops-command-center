@@ -2,19 +2,22 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from datetime import datetime
 
-# =========================================================
+# =====================================================
 # PAGE CONFIGURATION
-# =========================================================
+# =====================================================
+
 st.set_page_config(
     page_title="AIOps Command Center",
     page_icon="🖥️",
     layout="wide"
 )
 
-# =========================================================
+# =====================================================
 # DESIGN
-# =========================================================
+# =====================================================
+
 st.markdown("""
 <style>
 .stApp {
@@ -37,15 +40,83 @@ st.title("🖥️ IT Operations | AIOps Command Center")
 st.caption("OBSERVABILITY • INCIDENT INTELLIGENCE • SERVICE GOVERNANCE")
 
 st.warning(
-    "CONCEPTUAL PROTOTYPE — All displayed operational data "
-    "is synthetic and illustrative. No live enterprise systems "
-    "are connected."
+    "CONCEPTUAL PROTOTYPE — Synthetic demonstration data only. "
+    "No live enterprise systems are connected."
 )
 
-# =========================================================
+# =====================================================
+# SESSION STATE
+# =====================================================
+
+if "incidents" not in st.session_state:
+    st.session_state.incidents = pd.DataFrame([
+        {
+            "Incident ID": "INC1001",
+            "Application": "Payments",
+            "Severity": "P1",
+            "Description": "Payment batch processing failure",
+            "Age (hrs)": 2.5,
+            "SLA (hrs)": 1.0,
+            "Status": "In Progress",
+            "Assigned Team": "L2 Application Support",
+            "Owner": "Rahul",
+            "Resolution Notes": ""
+        },
+        {
+            "Incident ID": "INC1002",
+            "Application": "Customer Data",
+            "Severity": "P2",
+            "Description": "Customer synchronization delay",
+            "Age (hrs)": 1.2,
+            "SLA (hrs)": 4.0,
+            "Status": "Assigned",
+            "Assigned Team": "L2 Application Support",
+            "Owner": "Amit",
+            "Resolution Notes": ""
+        },
+        {
+            "Incident ID": "INC1003",
+            "Application": "Risk Engine",
+            "Severity": "P1",
+            "Description": "Risk calculation job failure",
+            "Age (hrs)": 3.0,
+            "SLA (hrs)": 1.0,
+            "Status": "New",
+            "Assigned Team": "L3 Application Support",
+            "Owner": "Unassigned",
+            "Resolution Notes": ""
+        },
+        {
+            "Incident ID": "INC1004",
+            "Application": "Reporting",
+            "Severity": "P3",
+            "Description": "Delayed report generation",
+            "Age (hrs)": 0.5,
+            "SLA (hrs)": 8.0,
+            "Status": "Resolved",
+            "Assigned Team": "L2 Application Support",
+            "Owner": "Neha",
+            "Resolution Notes": "Report successfully regenerated."
+        },
+        {
+            "Incident ID": "INC1005",
+            "Application": "Infrastructure",
+            "Severity": "P2",
+            "Description": "Infrastructure performance degradation",
+            "Age (hrs)": 2.0,
+            "SLA (hrs)": 4.0,
+            "Status": "In Progress",
+            "Assigned Team": "Infrastructure",
+            "Owner": "Vikram",
+            "Resolution Notes": ""
+        }
+    ])
+
+# =====================================================
 # SYNTHETIC DATA
-# =========================================================
-incidents = pd.DataFrame({
+# =====================================================
+
+incidents_weekly = pd.DataFrame({
     "Day": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     "P1": [2, 1, 3, 1, 2, 1, 0],
     "P2": [8, 6, 9, 7, 5, 4, 3],
@@ -54,185 +125,61 @@ incidents = pd.DataFrame({
 
 jobs = pd.DataFrame({
     "Job": [
-        "FIN_DAILY_LOAD",
-        "CUSTOMER_SYNC",
-        "RISK_CALC",
-        "PAYMENT_BATCH",
-        "REG_REPORT",
-        "DATA_ARCHIVE"
+        "FIN_DAILY_LOAD", "CUSTOMER_SYNC", "RISK_CALC",
+        "PAYMENT_BATCH", "REG_REPORT", "DATA_ARCHIVE"
     ],
     "Application": [
-        "Finance",
-        "Customer",
-        "Risk",
-        "Payments",
-        "Compliance",
-        "Infrastructure"
+        "Finance", "Customer", "Risk",
+        "Payments", "Compliance", "Infrastructure"
     ],
     "Status": [
-        "Success",
-        "Success",
-        "Delayed",
-        "Failed",
-        "Success",
-        "Running"
+        "Success", "Success", "Delayed",
+        "Failed", "Success", "Running"
     ],
     "Duration (min)": [24, 18, 52, 67, 31, 12],
     "SLA (min)": [30, 25, 40, 45, 40, 60]
 })
 
 jobs["SLA Result"] = jobs.apply(
-    lambda row: (
-        "Breach"
-        if row["Duration (min)"] > row["SLA (min)"]
-        else "Within SLA"
-    ),
+    lambda row: "Breach"
+    if row["Duration (min)"] > row["SLA (min)"]
+    else "Within SLA",
     axis=1
 )
 
 services = pd.DataFrame({
     "Service": [
-        "Payments",
-        "Customer Data",
-        "Risk Engine",
-        "Reporting",
-        "Core Banking"
+        "Payments", "Customer Data", "Risk Engine",
+        "Reporting", "Core Banking"
     ],
-    "Availability (%)": [
-        99.95, 99.82, 99.60, 99.91, 99.98
-    ],
+    "Availability (%)": [99.95, 99.82, 99.60, 99.91, 99.98],
     "Health": [
-        "Healthy",
-        "Healthy",
-        "Degraded",
-        "Healthy",
-        "Healthy"
+        "Healthy", "Healthy", "Degraded",
+        "Healthy", "Healthy"
     ]
 })
 
-# =========================================================
-# INCIDENT REGISTER
-# =========================================================
-incident_data = pd.DataFrame([
-    {
-        "Incident ID": "INC1001",
-        "Application": "Payments",
-        "Severity": "P1",
-        "Status": "In Progress",
-        "Age (hrs)": 2.5,
-        "Assigned Team": "L2 Application Support",
-        "Description": "Payment batch processing failure",
-        "SLA (hrs)": 1,
-        "Recommendation": (
-            "Initiate a technical bridge. Review application logs, "
-            "validate upstream dependencies and engage the DBA team "
-            "if database errors are identified."
-        )
-    },
-    {
-        "Incident ID": "INC1002",
-        "Application": "Risk Engine",
-        "Severity": "P2",
-        "Status": "Open",
-        "Age (hrs)": 5,
-        "Assigned Team": "L2 Application Support",
-        "Description": "Risk calculation job delayed",
-        "SLA (hrs)": 8,
-        "Recommendation": (
-            "Check predecessor job completion, input file availability "
-            "and batch execution logs."
-        )
-    },
-    {
-        "Incident ID": "INC1003",
-        "Application": "Customer Data",
-        "Severity": "P2",
-        "Status": "In Progress",
-        "Age (hrs)": 11,
-        "Assigned Team": "Data Control Team",
-        "Description": "Customer synchronization delay",
-        "SLA (hrs)": 8,
-        "Recommendation": (
-            "Validate source data arrival, record counts, interface "
-            "status and downstream dependencies."
-        )
-    },
-    {
-        "Incident ID": "INC1004",
-        "Application": "Finance",
-        "Severity": "P3",
-        "Status": "Open",
-        "Age (hrs)": 3,
-        "Assigned Team": "L2 Application Support",
-        "Description": "Daily finance report discrepancy",
-        "SLA (hrs)": 24,
-        "Recommendation": (
-            "Compare source and target record counts, check "
-            "transformation logs and validate report parameters."
-        )
-    },
-    {
-        "Incident ID": "INC1005",
-        "Application": "Infrastructure",
-        "Severity": "P1",
-        "Status": "In Progress",
-        "Age (hrs)": 1.5,
-        "Assigned Team": "Infrastructure Team",
-        "Description": "Application server resource utilization high",
-        "SLA (hrs)": 1,
-        "Recommendation": (
-            "Review CPU, memory, disk and process utilization. "
-            "Engage the infrastructure team and assess service impact."
-        )
-    },
-    {
-        "Incident ID": "INC1006",
-        "Application": "Compliance",
-        "Severity": "P3",
-        "Status": "Resolved",
-        "Age (hrs)": 6,
-        "Assigned Team": "L2 Application Support",
-        "Description": "Compliance report generation delayed",
-        "SLA (hrs)": 24,
-        "Recommendation": (
-            "Validate report completion, confirm output availability "
-            "and document the resolution."
-        )
-    },
-    {
-        "Incident ID": "INC1007",
-        "Application": "Payments",
-        "Severity": "P2",
-        "Status": "Open",
-        "Age (hrs)": 9,
-        "Assigned Team": "Incident Management",
-        "Description": "Recurring payment interface failure",
-        "SLA (hrs)": 8,
-        "Recommendation": (
-            "Review previous incidents, identify recurring error "
-            "patterns and initiate root cause analysis."
-        )
-    }
-])
+# =====================================================
+# INCIDENT CALCULATIONS
+# =====================================================
 
-incident_data["SLA Result"] = incident_data.apply(
-    lambda row: (
-        "Breach"
-        if row["Age (hrs)"] > row["SLA (hrs)"]
-        else "Within SLA"
-    ),
-    axis=1
-)
+def calculate_sla(row):
+    if row["Status"] == "Resolved":
+        return "Resolved"
+    if row["Age (hrs)"] >= row["SLA (hrs)"]:
+        return "Breached"
+    if row["Age (hrs)"] >= row["SLA (hrs)"] * 0.75:
+        return "At Risk"
+    return "Within SLA"
 
-incident_data["Priority"] = incident_data["Severity"].map({
-    "P1": "Critical",
-    "P2": "High",
-    "P3": "Medium"
-})
 
-# =========================================================
+incidents = st.session_state.incidents.copy()
+incidents["SLA Status"] = incidents.apply(calculate_sla, axis=1)
+
+# =====================================================
 # SIDEBAR NAVIGATION
-# =========================================================
+# =====================================================
+
 st.sidebar.title("Command Center")
 
 view = st.sidebar.radio(
@@ -242,38 +189,46 @@ view = st.sidebar.radio(
         "Incident Intelligence",
         "Batch & AutoSys SLAs",
         "Service Health",
-        "Risk & Automation"
+        "Risk & Automation",
+        "Management Dashboard"
     ]
 )
 
 st.sidebar.caption("Demo environment | Synthetic data")
 
-# =========================================================
+# =====================================================
 # EXECUTIVE OVERVIEW
-# =========================================================
+# =====================================================
+
 if view == "Executive Overview":
 
     st.header("Executive Overview")
     st.caption("Illustrative operational performance snapshot")
 
+    open_count = len(
+        incidents[incidents["Status"] != "Resolved"]
+    )
+
+    breached_count = len(
+        incidents[incidents["SLA Status"] == "Breached"]
+    )
+
     c1, c2, c3, c4 = st.columns(4)
 
     c1.metric("Service Availability", "99.92%", "+0.12%")
-    c2.metric("Open Incidents", "24", "-8")
-    c3.metric("Mean Time to Resolve", "42 min", "-11 min")
+    c2.metric("Open Incidents", open_count)
+    c3.metric("SLA Breaches", breached_count)
     c4.metric("Batch SLA Compliance", "83.3%", "+4.2%")
 
-    st.subheader("Incident Volume — Weekly")
+    st.subheader("Weekly Incident Volume")
 
     fig = px.bar(
-        incidents,
+        incidents_weekly,
         x="Day",
         y=["P1", "P2", "P3"],
         barmode="stack",
         color_discrete_sequence=[
-            "#ef4444",
-            "#f59e0b",
-            "#38bdf8"
+            "#ef4444", "#f59e0b", "#38bdf8"
         ]
     )
 
@@ -286,223 +241,249 @@ if view == "Executive Overview":
 
     st.plotly_chart(fig, use_container_width=True)
 
-    st.subheader("Service Health")
+    st.subheader("Current Open Incidents")
 
     st.dataframe(
-        services,
+        incidents[incidents["Status"] != "Resolved"],
         use_container_width=True,
         hide_index=True
     )
 
-# =========================================================
+# =====================================================
 # INCIDENT INTELLIGENCE
-# =========================================================
+# =====================================================
+
 elif view == "Incident Intelligence":
 
-    st.header("Incident Intelligence")
+    st.header("Incident Analysis & Resolution Guidance")
     st.caption(
-        "Centralized incident monitoring, SLA tracking "
-        "and resolution recommendations"
+        "Incident triage, ownership, SLA monitoring and resolution tracking"
     )
 
-    open_count = len(
-        incident_data[
-            incident_data["Status"] != "Resolved"
+    current = st.session_state.incidents
+
+    incident_ids = current["Incident ID"].tolist()
+
+    selected_id = st.selectbox(
+        "Select an incident",
+        incident_ids
+    )
+
+    selected_index = current.index[
+        current["Incident ID"] == selected_id
+    ][0]
+
+    incident = current.loc[selected_index]
+
+    st.subheader(
+        f"{incident['Incident ID']} — {incident['Application']}"
+    )
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric("Severity", incident["Severity"])
+    c2.metric("Incident Age", f"{incident['Age (hrs)']} hrs")
+    c3.metric("SLA", f"{incident['SLA (hrs)']} hrs")
+
+    sla_status = calculate_sla(incident)
+
+    if sla_status == "Breached":
+        st.error("SLA BREACH — Escalation review required.")
+    elif sla_status == "At Risk":
+        st.warning("SLA AT RISK — Immediate attention recommended.")
+    elif sla_status == "Resolved":
+        st.success("Incident resolved.")
+    else:
+        st.success("Incident currently within SLA.")
+
+    st.subheader("Incident Description")
+    st.info(incident["Description"])
+
+    # ---------------------------------------------
+    # FEATURE 1: INTERACTIVE INCIDENT LIFECYCLE
+    # ---------------------------------------------
+
+    st.subheader("Incident Lifecycle & Ownership")
+
+    with st.form("incident_update_form"):
+
+        new_status = st.selectbox(
+            "Update incident status",
+            ["New", "Assigned", "In Progress", "Resolved"],
+            index=[
+                "New", "Assigned", "In Progress", "Resolved"
+            ].index(incident["Status"])
+        )
+
+        teams = [
+            "L1 Service Desk",
+            "L2 Application Support",
+            "L3 Application Support",
+            "DBA Team",
+            "Infrastructure"
         ]
+
+        team_index = (
+            teams.index(incident["Assigned Team"])
+            if incident["Assigned Team"] in teams
+            else 1
+        )
+
+        new_team = st.selectbox(
+            "Assigned team",
+            teams,
+            index=team_index
+        )
+
+        new_owner = st.text_input(
+            "Incident owner",
+            value=incident["Owner"]
+        )
+
+        resolution_notes = st.text_area(
+            "Resolution / Investigation Notes",
+            value=incident["Resolution Notes"]
+        )
+
+        submitted = st.form_submit_button(
+            "Save Incident Update"
+        )
+
+        if submitted:
+
+            st.session_state.incidents.at[
+                selected_index, "Status"
+            ] = new_status
+
+            st.session_state.incidents.at[
+                selected_index, "Assigned Team"
+            ] = new_team
+
+            st.session_state.incidents.at[
+                selected_index, "Owner"
+            ] = new_owner
+
+            st.session_state.incidents.at[
+                selected_index, "Resolution Notes"
+            ] = resolution_notes
+
+            st.success("Incident updated successfully.")
+            st.rerun()
+
+    # ---------------------------------------------
+    # FEATURE 2: SLA & ESCALATION ENGINE
+    # ---------------------------------------------
+
+    st.subheader("SLA & Escalation Assessment")
+
+    if sla_status == "Breached":
+        st.error(
+            "Escalation Level: HIGH — SLA breached. "
+            "Notify the service manager and review recovery actions."
+        )
+    elif sla_status == "At Risk":
+        st.warning(
+            "Escalation Level: MEDIUM — SLA approaching breach. "
+            "Review progress and confirm ownership."
+        )
+    elif sla_status == "Resolved":
+        st.success("No active SLA escalation required.")
+    else:
+        st.info(
+            "Escalation Level: NORMAL — Continue monitoring."
+        )
+
+    if incident["Severity"] == "P1" and incident["Status"] != "Resolved":
+        st.error(
+            "P1 PRIORITY: Immediate technical review and "
+            "stakeholder communication recommended."
+        )
+
+    # ---------------------------------------------
+    # TROUBLESHOOTING GUIDANCE
+    # ---------------------------------------------
+
+    st.subheader("Recommended Troubleshooting / Next Action")
+
+    recommendations = {
+        "Payments": (
+            "Initiate a technical bridge. Review application logs, "
+            "validate upstream dependencies and engage the DBA team "
+            "if database errors are identified."
+        ),
+        "Customer Data": (
+            "Check synchronization queues, upstream availability "
+            "and failed transaction records."
+        ),
+        "Risk Engine": (
+            "Validate predecessor jobs, input data availability "
+            "and application processing logs."
+        ),
+        "Reporting": (
+            "Review scheduler execution, report dependencies "
+            "and output generation."
+        ),
+        "Infrastructure": (
+            "Check CPU, memory, disk utilization, network health "
+            "and infrastructure alerts."
+        )
+    }
+
+    st.warning(
+        recommendations.get(
+            incident["Application"],
+            "Review application logs and validate dependencies."
+        )
     )
 
-    p1_count = len(
-        incident_data[
-            incident_data["Severity"] == "P1"
-        ]
-    )
+    st.subheader("Suggested Management Actions")
 
-    breach_count = len(
-        incident_data[
-            incident_data["SLA Result"] == "Breach"
-        ]
-    )
+    actions = [
+        "Confirm incident ownership and business impact.",
+        "Validate troubleshooting progress and evidence.",
+        "Check SLA timelines and escalation requirements.",
+        "Document investigation and stakeholder updates.",
+        "Complete root cause analysis for recurring issues."
+    ]
 
-    c1, c2, c3, c4 = st.columns(4)
+    for i, action in enumerate(actions, 1):
+        st.write(f"{i}. {action}")
 
-    c1.metric("Total Incidents", len(incident_data))
-    c2.metric("Open Incidents", open_count)
-    c3.metric("P1 Critical", p1_count)
-    c4.metric("SLA Breaches", breach_count)
+    # ---------------------------------------------
+    # INCIDENT REGISTER
+    # ---------------------------------------------
 
     st.divider()
-
-    # INCIDENT FILTERS
-    st.subheader("Incident Filters")
-
-    f1, f2, f3 = st.columns(3)
-
-    with f1:
-        severity_filter = st.multiselect(
-            "Severity",
-            ["P1", "P2", "P3"],
-            default=["P1", "P2", "P3"]
-        )
-
-    with f2:
-        status_filter = st.multiselect(
-            "Status",
-            ["Open", "In Progress", "Resolved"],
-            default=["Open", "In Progress", "Resolved"]
-        )
-
-    with f3:
-        application_filter = st.multiselect(
-            "Application",
-            sorted(incident_data["Application"].unique()),
-            default=sorted(incident_data["Application"].unique())
-        )
-
-    filtered_incidents = incident_data[
-        incident_data["Severity"].isin(severity_filter)
-        & incident_data["Status"].isin(status_filter)
-        & incident_data["Application"].isin(application_filter)
-    ]
-
-    # INCIDENT TABLE
     st.subheader("Incident Register")
 
-    display_columns = [
-        "Incident ID",
-        "Application",
-        "Severity",
-        "Priority",
-        "Status",
-        "Age (hrs)",
-        "Assigned Team",
-        "SLA Result"
-    ]
+    updated = st.session_state.incidents.copy()
+    updated["SLA Status"] = updated.apply(calculate_sla, axis=1)
 
     st.dataframe(
-        filtered_incidents[display_columns],
+        updated,
         use_container_width=True,
         hide_index=True
     )
 
-    st.caption(
-        "SLA status is calculated using illustrative incident "
-        "age and sample SLA thresholds."
-    )
+# =====================================================
+# BATCH & AUTOSYS SLA GOVERNANCE
+# =====================================================
 
-    st.divider()
-
-    # INCIDENT DETAIL
-    st.subheader("Incident Analysis & Resolution Guidance")
-
-    if not filtered_incidents.empty:
-
-        selected_incident = st.selectbox(
-            "Select an incident",
-            filtered_incidents["Incident ID"].tolist()
-        )
-
-        record = incident_data[
-            incident_data["Incident ID"] == selected_incident
-        ].iloc[0]
-
-        st.markdown(
-            f"### {record['Incident ID']} — {record['Application']}"
-        )
-
-        a1, a2, a3 = st.columns(3)
-
-        a1.metric("Severity", record["Severity"])
-        a2.metric("Incident Age", f"{record['Age (hrs)']} hrs")
-        a3.metric("SLA", f"{record['SLA (hrs)']} hrs")
-
-        st.write("**Incident Description**")
-        st.info(record["Description"])
-
-        st.write("**Assigned Team**")
-        st.write(record["Assigned Team"])
-
-        if record["SLA Result"] == "Breach":
-            st.error(
-                "SLA breach detected — escalation review required."
-            )
-        else:
-            st.success(
-                "Incident currently within the sample SLA threshold."
-            )
-
-        st.write("**Recommended Troubleshooting / Next Action**")
-        st.warning(record["Recommendation"])
-
-        st.write("**Suggested Management Actions**")
-
-        st.markdown("""
-        1. Confirm incident ownership and business impact.
-        2. Validate troubleshooting progress and evidence.
-        3. Check SLA timelines and escalation requirements.
-        4. Document investigation and stakeholder updates.
-        5. Complete root cause analysis for recurring issues.
-        """)
-
-    else:
-        st.info(
-            "No incidents match the selected filters. "
-            "Change your filters to view incidents."
-        )
-
-    st.divider()
-
-    # SEVERITY DISTRIBUTION
-    st.subheader("Incident Severity Distribution")
-
-    severity_chart = (
-        incident_data.groupby("Severity")
-        .size()
-        .reset_index(name="Incident Count")
-    )
-
-    fig = px.pie(
-        severity_chart,
-        names="Severity",
-        values="Incident Count",
-        color="Severity",
-        color_discrete_map={
-            "P1": "#ef4444",
-            "P2": "#f59e0b",
-            "P3": "#38bdf8"
-        },
-        hole=0.45
-    )
-
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="#0b1220"
-    )
-
-    st.plotly_chart(fig, use_container_width=True)
-
-# =========================================================
-# BATCH OPERATIONS & AUTOSYS SLAs
-# =========================================================
 elif view == "Batch & AutoSys SLAs":
 
     st.header("Batch Operations & SLA Governance")
     st.caption("Illustrative enterprise workload monitoring")
 
     total = len(jobs)
-
-    breaches = len(
-        jobs[jobs["SLA Result"] == "Breach"]
-    )
+    breaches = len(jobs[jobs["SLA Result"] == "Breach"])
 
     c1, c2, c3 = st.columns(3)
 
     c1.metric("Total Jobs", total)
     c2.metric("SLA Breaches", breaches)
-
     c3.metric(
         "SLA Compliance",
         f"{((total - breaches) / total * 100):.1f}%"
-        if total else "N/A"
     )
 
     st.subheader("Job Execution Monitor")
@@ -513,12 +494,10 @@ elif view == "Batch & AutoSys SLAs":
         default=list(jobs["Status"].unique())
     )
 
-    filtered_jobs = jobs[
-        jobs["Status"].isin(status_filter)
-    ]
+    filtered = jobs[jobs["Status"].isin(status_filter)]
 
     st.dataframe(
-        filtered_jobs,
+        filtered,
         use_container_width=True,
         hide_index=True
     )
@@ -528,10 +507,7 @@ elif view == "Batch & AutoSys SLAs":
         x="Job",
         y=["Duration (min)", "SLA (min)"],
         barmode="group",
-        color_discrete_sequence=[
-            "#38bdf8",
-            "#f59e0b"
-        ]
+        color_discrete_sequence=["#38bdf8", "#f59e0b"]
     )
 
     fig.update_layout(
@@ -542,13 +518,12 @@ elif view == "Batch & AutoSys SLAs":
 
     st.plotly_chart(fig, use_container_width=True)
 
-    # JOB RECOMMENDATIONS
     st.subheader("AI-Assisted Job Recommendations")
 
     recommendations = {
         "RISK_CALC": (
             "High",
-            "Check predecessor dependencies and upstream data availability."
+            "Check predecessor dependencies and upstream data."
         ),
         "PAYMENT_BATCH": (
             "Critical",
@@ -556,7 +531,7 @@ elif view == "Batch & AutoSys SLAs":
         ),
         "DATA_ARCHIVE": (
             "Medium",
-            "Monitor execution and verify completion within the SLA window."
+            "Monitor execution and verify completion within SLA."
         )
     }
 
@@ -564,15 +539,13 @@ elif view == "Batch & AutoSys SLAs":
 
     advice["Risk Level"] = advice["Job"].map(
         lambda job: recommendations.get(
-            job,
-            ("Normal", "No immediate action required.")
+            job, ("Normal", "No immediate action required.")
         )[0]
     )
 
     advice["Recommended Action"] = advice["Job"].map(
         lambda job: recommendations.get(
-            job,
-            ("Normal", "No immediate action required.")
+            job, ("Normal", "No immediate action required.")
         )[1]
     )
 
@@ -582,14 +555,10 @@ elif view == "Batch & AutoSys SLAs":
         hide_index=True
     )
 
-    st.caption(
-        "Rule-based recommendations using synthetic demo data. "
-        "No production jobs are executed."
-    )
-
-# =========================================================
+# =====================================================
 # SERVICE HEALTH
-# =========================================================
+# =====================================================
+
 elif view == "Service Health":
 
     st.header("Application & Platform Health")
@@ -597,9 +566,7 @@ elif view == "Service Health":
 
     for _, row in services.iterrows():
 
-        st.write(
-            f"**{row['Service']}** — {row['Health']}"
-        )
+        st.write(f"**{row['Service']}** — {row['Health']}")
 
         st.progress(
             float(row["Availability (%)"]) / 100
@@ -609,17 +576,21 @@ elif view == "Service Health":
             f"Availability: {row['Availability (%)']}%"
         )
 
-# =========================================================
+    st.subheader("Service Health Register")
+
+    st.dataframe(
+        services,
+        use_container_width=True,
+        hide_index=True
+    )
+
+# =====================================================
 # RISK & AUTOMATION
-# =========================================================
+# =====================================================
+
 elif view == "Risk & Automation":
 
     st.header("Operational Risk & Automation")
-
-    st.caption(
-        "Improvement opportunities identified from "
-        "illustrative operational patterns"
-    )
 
     risks = pd.DataFrame({
         "Risk": [
@@ -629,10 +600,7 @@ elif view == "Risk & Automation":
             "Knowledge concentration"
         ],
         "Priority": [
-            "High",
-            "High",
-            "Medium",
-            "Medium"
+            "High", "High", "Medium", "Medium"
         ],
         "Proposed Action": [
             "Automate pre-run validation and failure alerts",
@@ -658,12 +626,152 @@ elif view == "Risk & Automation":
     5. **Improve:** Track MTTR, SLA compliance and recurring incidents.
     """)
 
-# =========================================================
+# =====================================================
+# FEATURE 3: MANAGEMENT DASHBOARD
+# =====================================================
+
+elif view == "Management Dashboard":
+
+    st.header("Management Command Dashboard")
+    st.caption(
+        "Operational ownership, team workload and SLA governance"
+    )
+
+    current = st.session_state.incidents.copy()
+
+    current["SLA Status"] = current.apply(
+        calculate_sla, axis=1
+    )
+
+    active = current[current["Status"] != "Resolved"]
+
+    open_count = len(active)
+    resolved_count = len(
+        current[current["Status"] == "Resolved"]
+    )
+    breached_count = len(
+        active[active["SLA Status"] == "Breached"]
+    )
+    at_risk_count = len(
+        active[active["SLA Status"] == "At Risk"]
+    )
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric("Open Incidents", open_count)
+    c2.metric("Resolved Incidents", resolved_count)
+    c3.metric("SLA Breaches", breached_count)
+    c4.metric("SLA At Risk", at_risk_count)
+
+    st.subheader("Incident Status Distribution")
+
+    status_data = (
+        current["Status"]
+        .value_counts()
+        .reset_index()
+    )
+
+    status_data.columns = ["Status", "Count"]
+
+    fig = px.pie(
+        status_data,
+        names="Status",
+        values="Count",
+        hole=0.45,
+        color_discrete_sequence=[
+            "#38bdf8", "#f59e0b", "#ef4444", "#22c55e"
+        ]
+    )
+
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="#0b1220"
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Team-wise Workload")
+
+    workload = (
+        active.groupby("Assigned Team")
+        .size()
+        .reset_index(name="Open Incidents")
+    )
+
+    if not workload.empty:
+
+        fig = px.bar(
+            workload,
+            x="Assigned Team",
+            y="Open Incidents",
+            color="Open Incidents",
+            color_continuous_scale="Blues"
+        )
+
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#0b1220"
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    else:
+        st.success("No active incidents.")
+
+    st.subheader("Management Attention Required")
+
+    attention = active[
+        (active["SLA Status"] == "Breached") |
+        (active["Severity"] == "P1")
+    ]
+
+    if not attention.empty:
+
+        st.error(
+            f"{len(attention)} incident(s) require management attention."
+        )
+
+        st.dataframe(
+            attention[
+                [
+                    "Incident ID",
+                    "Application",
+                    "Severity",
+                    "Assigned Team",
+                    "Owner",
+                    "Status",
+                    "SLA Status"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.success("No critical incidents requiring escalation.")
+
+    st.subheader("Complete Operational Register")
+
+    current["SLA Status"] = current.apply(
+        calculate_sla, axis=1
+    )
+
+    st.dataframe(
+        current,
+        use_container_width=True,
+        hide_index=True
+    )
+
+# =====================================================
 # FOOTER
-# =========================================================
+# =====================================================
+
 st.divider()
 
 st.caption(
     "Designed by Liril Sharma | IT Operations & Transformation "
-    "Leadership | Portfolio Demonstration"
+    "Leadership | AIOps Portfolio Demonstration"
 )
