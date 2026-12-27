@@ -5,6 +5,12 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime
 
+from data.demo_data import JOBS, SERVICES, WEEKLY_HISTORY, initial_incidents
+from services.metrics import (
+    add_job_sla, add_sla_status, average_availability,
+    calculate_sla, job_compliance, service_health
+)
+
 # =====================================================
 # PAGE CONFIGURATION
 # =====================================================
@@ -210,68 +216,7 @@ st.warning(
 # =====================================================
 
 if "incidents" not in st.session_state:
-    st.session_state.incidents = pd.DataFrame([
-        {
-            "Incident ID": "INC1001",
-            "Application": "Payments",
-            "Severity": "P1",
-            "Description": "Payment batch processing failure",
-            "Age (hrs)": 2.5,
-            "SLA (hrs)": 1.0,
-            "Status": "In Progress",
-            "Assigned Team": "L2 Application Support",
-            "Owner": "Rahul",
-            "Resolution Notes": ""
-        },
-        {
-            "Incident ID": "INC1002",
-            "Application": "Customer Data",
-            "Severity": "P2",
-            "Description": "Customer synchronization delay",
-            "Age (hrs)": 1.2,
-            "SLA (hrs)": 4.0,
-            "Status": "Assigned",
-            "Assigned Team": "L2 Application Support",
-            "Owner": "Amit",
-            "Resolution Notes": ""
-        },
-        {
-            "Incident ID": "INC1003",
-            "Application": "Risk Engine",
-            "Severity": "P1",
-            "Description": "Risk calculation job failure",
-            "Age (hrs)": 3.0,
-            "SLA (hrs)": 1.0,
-            "Status": "New",
-            "Assigned Team": "L3 Application Support",
-            "Owner": "Unassigned",
-            "Resolution Notes": ""
-        },
-        {
-            "Incident ID": "INC1004",
-            "Application": "Reporting",
-            "Severity": "P3",
-            "Description": "Delayed report generation",
-            "Age (hrs)": 0.5,
-            "SLA (hrs)": 8.0,
-            "Status": "Resolved",
-            "Assigned Team": "L2 Application Support",
-            "Owner": "Neha",
-            "Resolution Notes": "Report successfully regenerated."
-        },
-        {
-            "Incident ID": "INC1005",
-            "Application": "Infrastructure",
-            "Severity": "P2",
-            "Description": "Infrastructure performance degradation",
-            "Age (hrs)": 2.0,
-            "SLA (hrs)": 4.0,
-            "Status": "In Progress",
-            "Assigned Team": "Infrastructure",
-            "Owner": "Vikram",
-            "Resolution Notes": ""
-        }
-    ])
+    st.session_state.incidents = initial_incidents()
 
 if "audit_log" not in st.session_state:
     st.session_state.audit_log = []
@@ -280,73 +225,16 @@ if "handover_details" not in st.session_state:
     st.session_state.handover_details = None
 
 # =====================================================
-# SYNTHETIC DATA
+# SHARED DATA
 # =====================================================
 
-incidents_weekly = pd.DataFrame({
-    "Day": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    "P1": [2, 1, 3, 1, 2, 1, 0],
-    "P2": [8, 6, 9, 7, 5, 4, 3],
-    "P3": [15, 12, 18, 14, 13, 9, 8]
-})
-
-jobs = pd.DataFrame({
-    "Job": [
-        "FIN_DAILY_LOAD", "CUSTOMER_SYNC", "RISK_CALC",
-        "PAYMENT_BATCH", "REG_REPORT", "DATA_ARCHIVE"
-    ],
-    "Application": [
-        "Finance", "Customer", "Risk",
-        "Payments", "Compliance", "Infrastructure"
-    ],
-    "Status": [
-        "Success", "Success", "Delayed",
-        "Failed", "Success", "Running"
-    ],
-    "Duration (min)": [24, 18, 52, 67, 31, 12],
-    "SLA (min)": [30, 25, 40, 45, 40, 60]
-})
-
-jobs["SLA Result"] = jobs.apply(
-    lambda row: "Breach"
-    if row["Duration (min)"] > row["SLA (min)"]
-    else "Within SLA",
-    axis=1
-)
-
-services = pd.DataFrame({
-    "Service": [
-        "Payments", "Customer Data", "Risk Engine",
-        "Reporting", "Core Banking"
-    ],
-    "Availability (%)": [99.95, 99.82, 99.60, 99.91, 99.98],
-    "Health": [
-        "Healthy", "Healthy", "Degraded",
-        "Healthy", "Healthy"
-    ]
-})
-
-# =====================================================
-# CALCULATION FUNCTIONS
-# =====================================================
-
-def calculate_sla(row):
-    if row["Status"] == "Resolved":
-        return "Resolved"
-
-    if row["Age (hrs)"] >= row["SLA (hrs)"]:
-        return "Breached"
-
-    if row["Age (hrs)"] >= row["SLA (hrs)"] * 0.75:
-        return "At Risk"
-
-    return "Within SLA"
-
+jobs = add_job_sla(JOBS)
 
 def get_current_incidents():
-    data = st.session_state.incidents.copy()
-    data["SLA Status"] = data.apply(calculate_sla, axis=1)
-    return data
+    return add_sla_status(st.session_state.incidents)
+
+
+services = service_health(SERVICES, st.session_state.incidents)
 
 
 def style_chart(fig, height=350):
@@ -445,7 +333,10 @@ if view == "Executive Overview":
 
     k1, k2, k3, k4 = st.columns(4)
 
-    k1.metric("Service Availability", "99.92%", "+0.12%")
+    k1.metric(
+        "Avg Service Availability",
+        f"{average_availability(services):.2f}%"
+    )
     k2.metric("Open Incidents", open_count)
     k3.metric("SLA Breaches", breached_count)
     k4.metric("SLA At Risk", at_risk_count)
@@ -456,9 +347,10 @@ if view == "Executive Overview":
 
     with left:
         st.subheader("Weekly Incident Volume")
+        st.caption("Synthetic history, separate from the open incident register")
 
         fig = px.bar(
-            incidents_weekly,
+            WEEKLY_HISTORY,
             x="Day",
             y=["P1", "P2", "P3"],
             barmode="stack",
@@ -773,7 +665,7 @@ elif view == "Batch & AutoSys SLAs":
     c2.metric("SLA Breaches", breaches)
     c3.metric(
         "SLA Compliance",
-        f"{((total - breaches) / total * 100):.1f}%"
+        f"{job_compliance(jobs):.1f}%"
     )
 
     st.subheader("Job Execution Monitor")
