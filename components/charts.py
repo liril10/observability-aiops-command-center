@@ -5,9 +5,14 @@ def style_chart(fig, height=350):
         plot_bgcolor="#111e32",
         font=dict(color="#dbeafe", family="Inter"),
         height=height,
-        margin=dict(l=20, r=20, t=35, b=20),
+        margin=dict(l=20, r=20, t=35, b=80),
         legend=dict(
             bgcolor="rgba(0,0,0,0)",
+            orientation="h",
+            yanchor="top",
+            y=-0.2,
+            x=0,
+            title_text="",
             font=dict(color="#cbd5e1")
         )
     )
