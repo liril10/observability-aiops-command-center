@@ -4,22 +4,42 @@ import pandas as pd
 import streamlit as st
 
 from services.metrics import calculate_sla
-from services.state import get_current_incidents, get_jobs
+from services.priorities import next_action
+from services.state import get_current_incidents
 
 
 def render():
-    jobs = get_jobs()
-
     st.header("Incident Intelligence")
-    st.caption("Incident triage, lifecycle, ownership and SLA intelligence")
+    st.caption("Filter, triage and update incidents. Synthetic data.")
 
     current = st.session_state.incidents
-    incident_ids = current["Incident ID"].tolist()
+    view = get_current_incidents()
 
-    selected_id = st.selectbox(
-        "Select an incident",
-        incident_ids
+    f1, f2, f3 = st.columns(3)
+    severities = f1.multiselect("Severity", sorted(view["Severity"].unique()))
+    sla_states = f2.multiselect("SLA status", sorted(view["SLA Status"].unique()))
+    owners = f3.multiselect("Owner", sorted(view["Owner"].astype(str).unique()))
+
+    # An empty filter means "show everything".
+    for column, chosen in [("Severity", severities),
+                           ("SLA Status", sla_states),
+                           ("Owner", owners)]:
+        if chosen:
+            view = view[view[column].isin(chosen)]
+
+    st.write(f"**{len(view)} of {len(current)} incidents shown**")
+
+    if view.empty:
+        st.info("No incidents match these filters. Remove a filter to continue.")
+        return
+
+    st.dataframe(
+        view[["Incident ID", "Severity", "Application", "SLA Status", "Owner"]],
+        use_container_width=True,
+        hide_index=True
     )
+
+    selected_id = st.selectbox("Open an incident", view["Incident ID"].tolist())
 
     selected_index = current.index[
         current["Incident ID"] == selected_id
@@ -47,6 +67,13 @@ def render():
         st.success("Incident resolved.")
     else:
         st.success("Incident currently within SLA.")
+
+    used = incident["Age (hrs)"] / incident["SLA (hrs)"]
+
+    if sla_status != "Resolved":
+        st.progress(min(float(used), 1.0), text=f"{used:.0%} of SLA time used")
+        action = next_action({"Owner": incident["Owner"], "SLA Status": sla_status})
+        st.markdown(f"**Next action:** {action}")
 
     st.subheader("Incident Description")
     st.info(incident["Description"])
