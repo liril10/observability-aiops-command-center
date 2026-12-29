@@ -6,6 +6,7 @@ def style_chart(fig, height=350):
         font=dict(color="#dbeafe", family="Inter"),
         height=height,
         margin=dict(l=20, r=20, t=35, b=80),
+        dragmode=False,
         legend=dict(
             bgcolor="rgba(0,0,0,0)",
             orientation="h",
@@ -18,10 +19,12 @@ def style_chart(fig, height=350):
     )
     fig.update_xaxes(
         gridcolor="#263b59",
-        zerolinecolor="#263b59"
+        zerolinecolor="#263b59",
+        fixedrange=True
     )
     fig.update_yaxes(
         gridcolor="#263b59",
-        zerolinecolor="#263b59"
+        zerolinecolor="#263b59",
+        fixedrange=True
     )
     return fig
