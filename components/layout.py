@@ -2,29 +2,14 @@ import streamlit as st
 
 
 def header():
-    st.markdown("""
-    <div style="
-    background:linear-gradient(110deg,#142a45,#102039);
-    border:1px solid #294767;
-    border-radius:18px;
-    padding:24px 28px;
-    margin-bottom:20px;
-    ">
-    <div style="font-size:12px;color:#38bdf8;letter-spacing:3px;font-weight:700;">
-    ENTERPRISE OBSERVABILITY • INTELLIGENT OPERATIONS
-    </div>
-    <div style="font-size:30px;font-weight:800;color:#f8fafc;margin-top:8px;">
-    🖥️ AIOps Command Center
-    </div>
-    <div style="font-size:14px;color:#a8bdd6;margin-top:6px;">
-    Unified visibility | Incident intelligence | Service governance | Operational excellence
-    </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.warning(
-        "PORTFOLIO DEMONSTRATION — Synthetic data only. "
-        "No live enterprise systems are connected."
+    st.markdown(
+        '<div class="hero">'
+        '<div class="hero-title">AIOps Command Center</div>'
+        '<div class="hero-sub">See what is at risk, who owns it and what to do next. '
+        'Open the menu (top left) to explore 8 modules.</div>'
+        '<div class="hero-tag">Portfolio demo · Synthetic data · No live systems</div>'
+        '</div>',
+        unsafe_allow_html=True
     )
 
 
