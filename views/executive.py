@@ -1,3 +1,5 @@
+from html import escape
+
 import plotly.express as px
 import streamlit as st
 
@@ -15,36 +17,53 @@ def render():
     active = current[current["Status"] != "Resolved"]
 
     st.header("Executive Command Center")
-    st.caption("What needs attention now. Rule-based, synthetic data.")
 
     breached = active[active["SLA Status"] == "Breached"]
     late_jobs = jobs[jobs["SLA Result"] == "Breach"]
     status = overall_status(current, jobs)
-    summary = (
-        f"Status {status.upper()}: {len(breached)} incident SLA breach(es), "
-        f"{len(late_jobs)} batch job(s) over SLA."
+    p1_open = int((active["Severity"] == "P1").sum())
+
+    st.markdown(
+        f'<div class="status {status.lower()}"><div class="dot"></div>'
+        f'<div><b>Status {status.upper()}</b><br>{len(breached)} incident SLA '
+        f'breach(es) · {len(late_jobs)} batch job(s) over SLA</div></div>',
+        unsafe_allow_html=True
     )
-    show = {"Red": st.error, "Amber": st.warning, "Green": st.success}[status]
-    show(summary)
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Incident SLA Breaches", len(breached))
-    k2.metric("Open P1 Incidents", int((active["Severity"] == "P1").sum()))
-    k3.metric("Batch SLA Compliance", f"{job_compliance(jobs):.1f}%")
-    k4.metric("Avg Service Availability", f"{average_availability(services):.2f}%")
+    compliance = job_compliance(jobs)
+    cards = [
+        ("Incident SLA breaches", len(breached), "red" if len(breached) else "green"),
+        ("Open P1 incidents", p1_open, "red" if p1_open else "green"),
+        ("Batch SLA compliance", f"{compliance:.1f}%", "green" if compliance == 100 else "amber"),
+        ("Avg availability", f"{average_availability(services):.2f}%", "green"),
+    ]
+    st.markdown(
+        '<div class="kpis">'
+        + "".join(f'<div class="kpi {tone}"><b>{value}</b><span>{label}</span></div>'
+                  for label, value, tone in cards)
+        + "</div>",
+        unsafe_allow_html=True
+    )
 
-    st.subheader("Top Priorities")
+    st.subheader("Top priorities")
     priorities = top_priorities(current)
 
     if priorities.empty:
         st.success("No open incidents.")
 
+    tones = {"P1": "red", "P2": "amber", "P3": "green"}
     for _, row in priorities.iterrows():
-        with st.container(border=True):
-            st.markdown(f"**{row['Severity']} · {row['Application']}** ({row['Incident ID']})")
-            st.write(row["Description"])
-            st.write(f"SLA: {row['SLA Status']} · Owner: {row['Owner']}")
-            st.markdown(f"**Next action:** {row['Next Action']}")
+        # escape() stops typed text from being read as HTML
+        text = {key: escape(str(value)) for key, value in row.items()}
+        st.markdown(
+            f'<div class="prio {tones.get(row["Severity"], "amber")}">'
+            f'<div class="prio-top">{text["Severity"]} · {text["Application"]}</div>'
+            f'<div>{text["Description"]}</div>'
+            f'<div class="prio-meta">{text["Incident ID"]} · SLA: {text["SLA Status"]} '
+            f'· Owner: {text["Owner"]}</div>'
+            f'<div class="prio-action">→ {text["Next Action"]}</div></div>',
+            unsafe_allow_html=True
+        )
 
     if not late_jobs.empty:
         st.write("**Batch jobs over SLA:** " + ", ".join(late_jobs["Job"]))
