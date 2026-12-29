@@ -220,5 +220,44 @@ def apply_styles():
         .kpis { grid-template-columns: repeat(2,1fr); }
         .block-container { padding-top: 3.5rem; }
     }
+
+    /* ===== Same look on all 8 screens ===== */
+    [data-testid="stMetric"] {
+        border-top: 3px solid #22d3ee !important;
+        box-shadow: 0 0 20px -8px #22d3ee;
+        height: 100%;
+    }
+    [data-testid="stMetricValue"] { color: #67e8f9 !important; }
+    [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {
+        flex-direction: row; flex-wrap: wrap;
+    }
+    [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > div {
+        flex: 1 1 calc(50% - 1rem) !important;
+        min-width: calc(50% - 1rem) !important;
+    }
+    [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) {
+        border: 1px solid #fb7185; box-shadow: 0 0 22px -6px #fb7185;
+    }
+    [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) {
+        border: 1px solid #fbbf24; box-shadow: 0 0 22px -8px #fbbf24;
+    }
+    [data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) {
+        border: 1px solid #34d399; box-shadow: 0 0 22px -8px #34d399;
+    }
+    [data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) {
+        border: 1px solid #38bdf8; box-shadow: 0 0 22px -10px #38bdf8;
+    }
+    [data-testid="stPlotlyChart"], [data-testid="stDataFrame"],
+    [data-testid="stForm"] {
+        border: 1px solid rgba(34,211,238,.4) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 0 22px -10px #22d3ee;
+    }
+    h2::after {
+        content: ""; display: block; width: 72px; height: 3px;
+        margin-top: 6px; border-radius: 3px;
+        background: linear-gradient(90deg,#22d3ee,#a78bfa);
+        box-shadow: 0 0 10px #22d3ee;
+    }
     </style>
     """, unsafe_allow_html=True)
